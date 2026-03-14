@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+
+tesseract/*
+!tesseract/README.md
 config.cfg
 checkpoints.txt
 capture.png

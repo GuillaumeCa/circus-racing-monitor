@@ -1,0 +1,5 @@
+mss>=9.0.2
+pyautogui>=0.9.54
+pytesseract>=0.3.13
+pywin32>=311
+requests>=2.32.4

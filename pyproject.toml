@@ -7,6 +7,7 @@ requires-python = ">=3.8"
 dependencies = [
     "mss>=9.0.2",
     "pyautogui>=0.9.54",
+    "pyinstaller>=6.19.0",
     "pytesseract>=0.3.13",
     "pywin32>=311",
     "requests>=2.32.4",

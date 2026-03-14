@@ -2,7 +2,9 @@ import time
 import os
 import re
 import math
+import sys
 import configparser
+from pathlib import Path
 
 import mss
 import mss.tools
@@ -13,20 +15,67 @@ import requests
 
 import win32gui
 
-os.environ["PATH"] = os.environ["PATH"] + ";C:\Program Files\Tesseract-OCR"
+
+def _get_tesseract_cmd() -> str:
+    """Return the full path to the tesseract executable.
+
+    When packaged with PyInstaller, the tesseract distribution is bundled
+    under the `tesseract/` directory inside the extracted runtime path.
+    """
+
+    # When running as a PyInstaller bundle, binaries are unpacked to _MEIPASS.
+    if getattr(sys, "frozen", False):
+        base = Path(sys._MEIPASS)
+        tesseract_path = base / "tesseract" / "tesseract.exe"
+        if tesseract_path.exists():
+            # Point pytesseract at the bundled binary
+            tessdata = base / "tesseract" / "tessdata"
+            if tessdata.exists():
+                os.environ["TESSDATA_PREFIX"] = str(tessdata) + os.sep
+            return str(tesseract_path)
+    
+    # Allow overriding via environment if the user has a system install.
+    if "Tesseract" not in os.environ.get("PATH", "") and os.path.isdir("C:/Program Files/Tesseract-OCR"):
+        print("tesseract.exe not found in PATH, but found in C:/Program Files/Tesseract-OCR. Using that.")
+        return "C:/Program Files/Tesseract-OCR/tesseract.exe"
+
+    # Fallback to relying on the system PATH.
+    return "tesseract/tesseract.exe"
 
 
-config = configparser.ConfigParser()
-config.read('config.cfg')
+pytesseract.pytesseract.tesseract_cmd = _get_tesseract_cmd()
 
-base_url=config["server"]["url"]
-checkpoint_save=config["debug"].getboolean("checkpoint_save")
+
+def _load_config() -> configparser.ConfigParser:
+    config = configparser.ConfigParser()
+
+    # Prefer a config file next to the executable (or current working directory).
+    if Path("config.cfg").exists():
+        config.read("config.cfg")
+        return config
+
+    # When bundled via PyInstaller, assets are extracted to _MEIPASS.
+    if getattr(sys, "frozen", False):
+        bundle_cfg = Path(sys._MEIPASS) / "config.cfg"
+        if bundle_cfg.exists():
+            config.read(bundle_cfg)
+            return config
+
+    raise FileNotFoundError(
+        "config.cfg not found. Copy config.example.cfg to config.cfg and adjust the values."
+    )
+
+
+config = _load_config()
+
+base_url = config["server"]["url"]
+checkpoint_save = config["debug"].getboolean("checkpoint_save")
 checkpoint_save_distance = int(config["debug"]["checkpoint_save_distance"])
 
 resolution_width = int(config["screen"]["resolution_width"])
 resolution_height = int(config["screen"]["resolution_height"])
 
-delta_time_s=float(config["debug"]["delta_time_s"])
+delta_time_s = float(config["debug"]["delta_time_s"])
 
 offset = 30
 
@@ -49,10 +98,11 @@ def run():
 
             with mss.mss() as sct:
                 mon = sct.monitors[0]
-                width = 0.208 * resolution_width #800
-                top = 0.027 * resolution_height #60 + offset
+                width = 0.30 * resolution_width #800
+                top = 0.04 * resolution_height #60 + offset
+                height = 0.03 * resolution_height #20
 
-                monitor = {"top": top, "left": mon["width"] - width, "width": width, "height": 20}
+                monitor = {"top": int(top), "left": int(mon["width"] - width), "width": int(width), "height": int(height)}
                 capture = sct.grab(monitor)
                 mss.tools.to_png(capture.rgb, capture.size, output="capture.png")
 
@@ -92,6 +142,7 @@ def connect():
 pattern = r"Pos:\s*([+-]?\d+(?:\.\d+)?)km\s+([+-]?\d+(?:\.\d+)?)km\s+([+-]?\d+(?:\.\d+)?)km"
 def parse_pos(text: str):
     text = text.replace(',', '.')
+    text = text.replace('. ', '.')
     match = re.search(pattern, text)
     if match:
         x, y, z = map(float, match.groups())
